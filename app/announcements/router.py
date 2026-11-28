@@ -1,5 +1,5 @@
 """Comunicados: documentos con kind="announcement" (misma tabla, permisos,
-índice y acciones que Documentos; ver app/documents/router.py). Solo PDF.
+índice y acciones que Documentos; ver app/documents/routes/). Solo PDF.
 Aquí viven el listado, el alta y la confirmación de visto (reads.py): el
 botón "Enterado" y la página de quién lo vio. Ver, descargar, compartir,
 editar y borrar usan las rutas de /documents/.
@@ -15,7 +15,8 @@ from app.announcements import reads
 from app.auth.deps import get_current_user, require_auth, require_role
 from app.auth.utils import generate_csrf_token
 from app.database import get_db
-from app.documents.router import _preview_meta, _upload_context
+from app.documents.routes.common import _preview_meta
+from app.documents.routes.upload import _upload_context
 from app.models import DOC_KIND_ANNOUNCEMENT, Document, ROLE_ADMIN, ROLE_SUPERADMIN, User
 from app.permissions import build_access_filter, can_access_document, can_manage_doc_dict, can_manage_document
 from app.templating import templates

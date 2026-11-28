@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 
 from app.auth.deps import require_auth
 from app.database import get_db
-from app.documents.router import _upload_context
+from app.documents.routes.upload import _upload_context
 from app.models import DOC_KIND_ANNOUNCEMENT, DOC_KIND_DOCUMENT, ROLE_ADMIN, ROLE_SUPERADMIN
 from app.templating import templates
 from app.tools import doc_assistant

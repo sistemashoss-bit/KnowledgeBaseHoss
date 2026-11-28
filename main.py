@@ -19,32 +19,15 @@ async def lifespan(app: FastAPI):
     from app.database import engine
     from app.models import Base
     from app import search as search_module
-    from app.messaging.cleanup import recurring_scheduler_loop, scheduler_loop
-    from app.calendar.reminders import reminder_scheduler_loop
-    from app.tickets.sla_alerts import sla_alert_scheduler_loop
+    from app import scheduler
 
     Base.metadata.create_all(bind=engine)
     search_module.ensure_indices()
 
-    # Catch-up: si el server reinició pasada la hora de generación, genera hoy.
-    # Antes de esa hora no: las tareas del día no deben aparecer antes de tiempo.
-    # Idempotente gracias a RecurringTask.last_generated_on.
-    # Cometario
-    try:
-        from app.config import settings
-        from app.tasks.recurring import generate_due_tasks, local_now
-        if local_now().hour >= settings.recurring_hour_local:
-            await asyncio.to_thread(generate_due_tasks)
-    except Exception:
-        import logging
-        logging.getLogger(__name__).exception("startup recurring generation failed")
-
-    background = [
-        asyncio.create_task(scheduler_loop()),
-        asyncio.create_task(recurring_scheduler_loop()),
-        asyncio.create_task(reminder_scheduler_loop()),
-        asyncio.create_task(sla_alert_scheduler_loop()),
-    ]
+    # Un solo ciclo para los trabajos de fondo (app/scheduler.py). La generación
+    # de tareas recurrentes se pone al día sola en el primer minuto si el server
+    # arrancó pasada su hora.
+    background = [asyncio.create_task(scheduler.run_forever(scheduler.default_jobs()))]
     try:
         yield
     finally:

@@ -1,7 +1,6 @@
 """Recordatorios del calendario y avisos de tareas por vencer.
 
-Un solo ciclo de fondo que corre cada minuto (ver `reminder_scheduler_loop`,
-lanzado desde el lifespan de main.py):
+`run_reminders` corre cada minuto en el ciclo de app/scheduler.py:
 
 - Citas: avisa al dueño (y a con quienes lo compartió) cuando llega
   `CalendarEvent.remind_at`. En las que se
@@ -17,7 +16,6 @@ Cada envío se "reclama" con un UPDATE ... RETURNING antes de notificar, así qu
 aunque corran varias instancias a la vez (o el server reinicie) nadie recibe el
 mismo aviso dos veces, sin depender de Valkey.
 """
-import asyncio
 import logging
 from datetime import date, datetime, timedelta
 
@@ -272,18 +270,3 @@ def send_task_due_reminders(now: datetime | None = None) -> int:
 
 def run_reminders() -> tuple[int, int, int]:
     return send_event_reminders(), send_follow_up_reminders(), send_task_due_reminders()
-
-
-async def reminder_scheduler_loop() -> None:
-    """Revisa recordatorios cada minuto. Never raises out."""
-    while True:
-        try:
-            events, follow_ups, tasks = await asyncio.to_thread(run_reminders)
-            if events or follow_ups or tasks:
-                logger.info("reminders sent: events=%s follow_ups=%s tasks=%s", events, follow_ups, tasks)
-            await asyncio.sleep(POLL_SECONDS)
-        except asyncio.CancelledError:
-            raise
-        except Exception:
-            logger.exception("reminder scheduler failed")
-            await asyncio.sleep(POLL_SECONDS * 5)

@@ -1,6 +1,6 @@
 """Avisos de SLA vencido en tickets con categoría (PLAN_CATEGORIAS_TICKETS.md).
 
-Un ciclo de fondo cada minuto, lanzado desde el lifespan de main.py. En los
+`run_sla_alerts` corre cada minuto en el ciclo de app/scheduler.py. En los
 tickets con categoría abiertos o en atención ("En espera" pausa el SLA), si se
 venció el SLA de primera respuesta o el de resolución del paso actual, avisa a
 quien el paso designa (`alert_target`):
@@ -14,7 +14,6 @@ ticket_sla_alerts (una vez por ticket, paso, métrica y persona, con
 ON CONFLICT DO NOTHING, así que varias instancias no avisan dos veces) y le da a
 esa persona permiso de ver el ticket.
 """
-import asyncio
 import logging
 import uuid
 from datetime import datetime
@@ -109,18 +108,3 @@ def run_sla_alerts(now: datetime | None = None) -> int:
                         body=f"#{t.number} {t.title}", url=f"/tickets/{t.number}", kind="ticket_sla_alert",
                     )
     return sent
-
-
-async def sla_alert_scheduler_loop() -> None:
-    """Revisa cada minuto. Never raises out."""
-    while True:
-        try:
-            n = await asyncio.to_thread(run_sla_alerts)
-            if n:
-                logger.info("ticket SLA alerts sent: %s", n)
-            await asyncio.sleep(POLL_SECONDS)
-        except asyncio.CancelledError:
-            raise
-        except Exception:
-            logger.exception("ticket SLA alert scheduler failed")
-            await asyncio.sleep(POLL_SECONDS * 5)

@@ -13,7 +13,7 @@ from app.auth.deps import get_current_user
 from app.auth.utils import decode_token, generate_csrf_token
 from app.database import get_db, SessionLocal
 from app import attachments, audit, comments, reactions, storage
-from app.documents.router import _preview_meta
+from app.documents.routes.common import _preview_meta
 from app.messaging import realtime
 from app.permissions import (
     granted_department_ids,
