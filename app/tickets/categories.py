@@ -44,6 +44,7 @@ def active_categories(department_id, db: Session) -> list[TicketCategory]:
 ALERT_LABELS = {
     "boss": "Jefe del responsable",
     "department": "Departamento",
+    "user": "Persona",
 }
 
 
@@ -51,6 +52,8 @@ def alert_label(step: TicketCategoryStep) -> str:
     """A quién se avisa si se vence el SLA del paso; vacío = a nadie."""
     if step.alert_target == "department":
         return step.alert_department.name if step.alert_department else "Departamento"
+    if step.alert_target == "user":
+        return (step.alert_user.name or step.alert_user.email) if step.alert_user else "Persona"
     return ALERT_LABELS.get(step.alert_target or "", "")
 
 

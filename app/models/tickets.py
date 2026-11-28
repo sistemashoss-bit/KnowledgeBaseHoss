@@ -198,13 +198,14 @@ class TicketCategory(Base):
 class TicketCategoryStep(Base):
     """Paso de la cadena de una categoría, en orden (1, 2, 3…). Cada uno con su SLA
     en minutos laborales; si se vence (respuesta o resolución) se avisa a
-    `alert_target`: el jefe directo del responsable o los admins de un departamento.
+    `alert_target`: el jefe directo del responsable, los admins de un departamento
+    o una persona.
     Pasar al siguiente paso es siempre a mano (Escalar)."""
     __tablename__ = "ticket_category_steps"
     __table_args__ = (
         UniqueConstraint("category_id", "position", name="uq_ticket_category_steps_position"),
         CheckConstraint(
-            "alert_target IS NULL OR alert_target = 'boss' OR alert_target = 'department'",
+            "alert_target IS NULL OR alert_target = 'boss' OR alert_target = 'department' OR alert_target = 'user'",
             name="ck_ticket_category_steps_alert",
         ),
         CheckConstraint(
@@ -225,11 +226,13 @@ class TicketCategoryStep(Base):
     sla_resolution_minutes = Column(Integer, nullable=True)
     alert_target = Column(String(20), nullable=True)
     alert_department_id = Column(UUID(as_uuid=True), ForeignKey("departments.id", ondelete="SET NULL"), nullable=True)
+    alert_user_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
 
     category = relationship("TicketCategory", back_populates="steps")
     department = relationship("Department", foreign_keys=[department_id])
-    user = relationship("User")
+    user = relationship("User", foreign_keys=[user_id])
     alert_department = relationship("Department", foreign_keys=[alert_department_id])
+    alert_user = relationship("User", foreign_keys=[alert_user_id])
 
 
 class TicketSlaAlert(Base):

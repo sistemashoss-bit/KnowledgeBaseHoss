@@ -86,7 +86,7 @@ Ejemplos:
 | `user_id` | FK null | Si `target = user`. La persona atiende el ticket dentro de **su** departamento. |
 | `sla_response_minutes` | int null | SLA de primera respuesta del paso, en minutos laborales. NULL = sin meta. |
 | `sla_resolution_minutes` | int null | SLA de resolución del paso. Al vencerse (igual que el de respuesta) se avisa a `alert_target`; el ticket **no** cambia de paso. NULL = sin meta. |
-| `alert_target` | `boss` / `department` / null | A quién avisar si vence el SLA del paso: el jefe directo del responsable (sin responsable o sin jefe: admins del departamento del paso) o los admins de `alert_department_id`. Null = a nadie. |
+| `alert_target` | `boss` / `department` / `user` / null | A quién avisar si vence el SLA del paso: el jefe directo del responsable (sin responsable o sin jefe: admins del departamento del paso), los admins de `alert_department_id` o la persona `alert_user_id` (2026-11-28, migración 068). Null = a nadie. |
 | `alert_department_id` | FK departments null | Departamento al que se avisa con `alert_target = department`. |
 
 Un CHECK asegura que cada tipo lleve su destino.

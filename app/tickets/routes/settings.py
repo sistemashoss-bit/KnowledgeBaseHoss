@@ -12,7 +12,7 @@ from app.auth.utils import generate_csrf_token
 from app.config import settings
 from app.database import get_db
 from app.models import (
-    ALERT_DEPARTMENT, ALERT_TARGETS, Department, ROLE_SUPERADMIN, STEP_DEPARTMENT, STEP_TARGETS, STEP_USER,
+    ALERT_DEPARTMENT, ALERT_TARGETS, ALERT_USER, Department, ROLE_SUPERADMIN, STEP_DEPARTMENT, STEP_TARGETS, STEP_USER,
     TASK_PRIORITIES, TICKET_KINDS, TicketCategory, TicketCategoryStep, TicketSlaPolicy, User,
 )
 from app.permissions import managed_department_ids
@@ -162,7 +162,8 @@ def categories_page(
         db.query(TicketCategory)
         .options(selectinload(TicketCategory.steps).joinedload(TicketCategoryStep.department),
                  selectinload(TicketCategory.steps).joinedload(TicketCategoryStep.user),
-                 selectinload(TicketCategory.steps).joinedload(TicketCategoryStep.alert_department))
+                 selectinload(TicketCategory.steps).joinedload(TicketCategoryStep.alert_department),
+                 selectinload(TicketCategory.steps).joinedload(TicketCategoryStep.alert_user))
         .filter(TicketCategory.department_id == dept.id)
         .order_by(TicketCategory.sort_order, TicketCategory.name).all()
     )
@@ -178,10 +179,11 @@ def categories_page(
                 "target": st.target, "department_id": str(st.department_id or ""), "user_id": str(st.user_id or ""),
                 "response": _hours(st.sla_response_minutes), "resolution": _hours(st.sla_resolution_minutes),
                 "alert": st.alert_target or "", "alert_department_id": str(st.alert_department_id or ""),
+                "alert_user_id": str(st.alert_user_id or ""),
             })
         step_rows += [{
             "target": "", "department_id": "", "user_id": "", "response": "", "resolution": "",
-            "alert": "", "alert_department_id": "",
+            "alert": "", "alert_department_id": "", "alert_user_id": "",
         }] * CATEGORY_BLANK_STEPS
     people = (
         db.query(User).filter(User.is_active == True, User.is_bot == False)  # noqa: E712
@@ -276,7 +278,7 @@ async def save_category(
             raise HTTPException(400, f"Aviso inválido en el paso {n}")
         if alert and not (step["response"] or step["resolution"]):
             raise HTTPException(400, f"El paso {n} avisa si se vence el SLA, pero no tiene SLA")
-        step["alert"], step["alert_department_id"] = alert or None, None
+        step["alert"], step["alert_department_id"], step["alert_user_id"] = alert or None, None, None
         if alert == ALERT_DEPARTMENT:
             try:
                 step["alert_department_id"] = uuid.UUID(get(f"alert_department_{i}"))
@@ -284,6 +286,14 @@ async def save_category(
                 raise HTTPException(400, f"Elige el departamento al que se avisa en el paso {n}")
             if not db.get(Department, step["alert_department_id"]):
                 raise HTTPException(400, f"Departamento de aviso inválido en el paso {n}")
+        elif alert == ALERT_USER:
+            try:
+                person = db.get(User, uuid.UUID(get(f"alert_user_{i}")))
+            except ValueError:
+                person = None
+            if not person or not person.is_active:
+                raise HTTPException(400, f"Elige a la persona activa a la que se avisa en el paso {n}")
+            step["alert_user_id"] = person.id
         steps.append(step)
     if not steps:
         raise HTTPException(400, "La categoría necesita al menos un paso")
@@ -302,6 +312,7 @@ async def save_category(
             department_id=st["department_id"], user_id=st["user_id"],
             sla_response_minutes=st["response"], sla_resolution_minutes=st["resolution"],
             alert_target=st["alert"], alert_department_id=st["alert_department_id"],
+            alert_user_id=st["alert_user_id"],
         ))
     db.commit()
     audit.log_action(

@@ -8,6 +8,7 @@ quien el paso designa (`alert_target`):
 - "boss": el jefe directo del responsable (todos los empatados en nivel); si el
   paso no tiene responsable o no tiene jefe, los admins del departamento del paso.
 - "department": los admins del departamento elegido.
+- "user": la persona elegida (si sigue activa).
 
 El ticket no cambia de paso: escalar es siempre a mano. Cada aviso queda en
 ticket_sla_alerts (una vez por ticket, paso, métrica y persona, con
@@ -24,7 +25,7 @@ from sqlalchemy.orm import Session, selectinload
 from app.database import SessionLocal
 from app.messaging import realtime
 from app.models import (
-    ALERT_BOSS, ALERT_DEPARTMENT, SLA_METRICS, TICKET_IN_PROGRESS, TICKET_OPEN, Ticket, TicketCategory,
+    ALERT_BOSS, ALERT_DEPARTMENT, ALERT_USER, SLA_METRICS, TICKET_IN_PROGRESS, TICKET_OPEN, Ticket, TicketCategory,
     TicketCategoryStep, TicketSlaAlert, User,
 )
 from app.tickets.hierarchy import direct_bosses
@@ -53,6 +54,9 @@ def alert_recipients(t: Ticket, step: TicketCategoryStep, db: Session) -> list:
             ids = department_admin_ids(t.department_id, db)
     elif step.alert_target == ALERT_DEPARTMENT and step.alert_department_id:
         ids = department_admin_ids(step.alert_department_id, db)
+    elif step.alert_target == ALERT_USER and step.alert_user_id:
+        person = db.get(User, step.alert_user_id)
+        ids = [person.id] if person and person.is_active else []
     return [i for i in dict.fromkeys(ids) if i != t.assigned_to]
 
 

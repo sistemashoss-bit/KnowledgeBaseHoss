@@ -181,6 +181,11 @@
                   <option value="">Elige departamento</option>
                   {% for d in all_departments %}<option value="{{ d.id }}" {% if row.alert_department_id == d.id | string %}selected{% endif %}>{{ d.name }}</option>{% endfor %}
                 </select>
+                <select name="alert_user_{{ i }}" x-show="alert === 'user'" aria-label="Persona a la que se avisa en el paso {{ loop.index }}"
+                        class="w-full max-w-[12rem] px-2 py-1.5 border border-gray-300 rounded-lg text-sm bg-white">
+                  <option value="">Elige persona</option>
+                  {% for u in people %}<option value="{{ u.id }}" {% if row.alert_user_id == u.id | string %}selected{% endif %}>{{ u.name or u.email }}</option>{% endfor %}
+                </select>
               </td>
             </tr>
             {% endfor %}
