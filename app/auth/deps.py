@@ -10,9 +10,9 @@ from app import valkey_client as vk
 
 CSRF_HEADER = "X-CSRF-Token"
 _CSRF_SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
-# Sin sesión todavía (login/SSO): no hay token de usuario que validar. El cierre de
-# sesión es GET /auth/logout (botón y cadena que abre HossExtension), sin CSRF.
-_CSRF_EXEMPT_PATHS = {"/auth/login", "/auth/sso"}
+# Sin sesión todavía (handoff del SSO): no hay token de usuario que validar. El
+# cierre de sesión es GET /auth/logout (botón y cadena que abre HossExtension), sin CSRF.
+_CSRF_EXEMPT_PATHS = {"/auth/sso"}
 
 
 async def require_csrf(request: HTTPConnection) -> None:

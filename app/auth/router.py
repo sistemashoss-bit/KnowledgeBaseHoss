@@ -1,5 +1,5 @@
 from datetime import datetime, timezone
-from urllib.parse import urlsplit
+from urllib.parse import urlencode, urlsplit
 
 from fastapi import APIRouter, Depends, Form, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
@@ -25,19 +25,15 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 
 
 # ── Login ─────────────────────────────────────────────────────────────────────
-# Dos entradas: el formulario propio (credenciales contra /sso/verify-auth, que
-# también aplica las políticas de identidad) y el handoff desde la extensión o
-# hoss-front (/auth/sso).
+# knowledge no pide contraseña: /auth/login manda al login de hoss-front
+# (/sso/authorize), que regresa con un código de un solo uso a POST /auth/sso, igual
+# que el handoff de la extensión (identidad.md, Pendiente 4).
 
-def _access_page(request: Request, error: str | None = None, status_code: int = 200):
+def _access_page(
+    request: Request, error: str | None = None, status_code: int = 200, logged_out: bool = False
+):
     return templates.TemplateResponse(
-        request, "access.html", {"error": error}, status_code=status_code
-    )
-
-
-def _login_page(request: Request, error: str | None = None, status_code: int = 200):
-    return templates.TemplateResponse(
-        request, "login.html", {"error": error}, status_code=status_code
+        request, "access.html", {"error": error, "logged_out": logged_out}, status_code=status_code
     )
 
 
@@ -61,36 +57,25 @@ def _open_session(user, identity: dict, next_url: str | None) -> RedirectRespons
     return resp
 
 
+def _hoss_login_url(next_url: str | None) -> str:
+    params = {"site": hoss.SITE, **({"next": next_url} if next_url else {})}
+    return f"{settings.hoss_front_url.rstrip('/')}/sso/authorize?{urlencode(params)}"
+
+
 @router.get("/login")
-def login_page(request: Request, user=Depends(get_current_user)):
-    if user:
-        return RedirectResponse("/documents/", status_code=302)
-    return _login_page(request)
-
-
-@router.post("/login")
-async def login(
+def login_page(
     request: Request,
-    email: str = Form(...),
-    password: str = Form(...),
-    db: Session = Depends(get_db),
+    next: str | None = None,
+    logged_out: bool = False,
+    user=Depends(get_current_user),
 ):
-    try:
-        identity = await hoss.verify_auth(email, password)
-    except hoss.RateLimited as e:
-        return _login_page(request, e.message, 429)
-    except hoss.AccessDenied as e:
-        return _login_page(request, e.message or "No tienes acceso a Knowledge Base.", 403)
-    if not identity:
-        return _login_page(request, "Correo o contraseña incorrectos.", 400)
-
-    user = provision_from_identity(identity, db)
-    if not user or not user.is_active:
-        return _login_page(request, "Tu usuario está desactivado.", 403)
-
-    # Sin token de hoss (no hubo handoff): las sincronizaciones con hoss-api
-    # (departamentos, sucursales) piden entrar desde la extensión.
-    return _open_session(user, identity, None)
+    if user:
+        return RedirectResponse(_safe_next(next) or "/documents/", status_code=302)
+    # Recién cerrada la sesión no se redirige: hoss-front aún tiene la suya y la
+    # persona volvería a entrar sola. La página ofrece entrar de nuevo.
+    if logged_out:
+        return _access_page(request, logged_out=True)
+    return RedirectResponse(_hoss_login_url(_safe_next(next)), status_code=302)
 
 
 # ── Logout ────────────────────────────────────────────────────────────────────
@@ -111,7 +96,7 @@ def logout(next: str | None = None):
     """Borra la cookie de sesión. Es GET y sin CSRF a propósito: lo abre
     HossExtension (o la app de escritorio) como navegación encadenada por todos
     los sitios, y lo peor que puede hacer un tercero es cerrarte la sesión."""
-    resp = RedirectResponse(_safe_logout_next(next) or "/auth/login", status_code=302)
+    resp = RedirectResponse(_safe_logout_next(next) or "/auth/login?logged_out=1", status_code=302)
     resp.delete_cookie(AUTH_COOKIE, httponly=True, samesite="lax")
     return resp
 

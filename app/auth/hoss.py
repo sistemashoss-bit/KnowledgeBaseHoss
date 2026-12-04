@@ -1,17 +1,15 @@
 """Cliente de SSO contra hoss-api.
 
 hoss-api es el proveedor de identidad del staff. knowledge NO comparte el
-JWT_SECRET de hoss: valida credenciales (login propio) o canjea el código de un
-solo uso del handoff (extensión / hoss-front). Nunca recibe ni guarda el JWT de
-staff.
+JWT_SECRET de hoss ni ve contraseñas: canjea el código de un solo uso del login de
+hoss-front (/sso/authorize) o del handoff de la extensión. Nunca recibe ni guarda el
+JWT de staff.
 
-    POST /sso/verify-auth {email, password, site}
     POST /sso/redeem {code, site, client_secret}
         -> {corporate_id, id, email, first_name, last_name, role, site_role, position, department, ...}
 
-    Responden 403 si el usuario no tiene el permiso del sitio en hoss
-    (knowledge_access) o, en verify-auth, si lo niegan las políticas de identidad
-    (dispositivo, horario); se levanta AccessDenied.
+    Responde 403 si el usuario no tiene el permiso del sitio en hoss
+    (knowledge_access); se levanta AccessDenied.
 
     El avatar no se toma del identity: vive en Bunny (sistema/avatars) y su URL sale
     del corporate_id (storage.get_avatar_url).
@@ -34,47 +32,6 @@ class AccessDenied(Exception):
     def __init__(self, message: str | None = None):
         super().__init__(message)
         self.message = message
-
-
-class RateLimited(Exception):
-    """hoss-api bloqueó el email por intentos fallidos (429). Trae su mensaje."""
-
-    def __init__(self, message: str):
-        super().__init__(message)
-        self.message = message
-
-
-async def verify_auth(email: str, password: str) -> dict | None:
-    """Login propio: devuelve la identidad si las credenciales son válidas en hoss;
-    None si no. El rate-limit por email lo lleva hoss-api (RateLimited)."""
-    base = settings.hoss_api_url.rstrip("/")
-    if not base:
-        return None
-
-    try:
-        async with httpx.AsyncClient(timeout=10.0) as client:
-            resp = await client.post(
-                f"{base}/sso/verify-auth",
-                json={"email": email, "password": password, "site": SITE},
-            )
-    except httpx.HTTPError:
-        return None
-
-    if resp.status_code in (403, 429):
-        try:
-            body = resp.json()
-        except ValueError:
-            body = {}
-        if resp.status_code == 429:
-            raise RateLimited(body.get("error") or "Demasiados intentos. Intenta más tarde.")
-        # Con `reason` lo negó una política de identidad; sin él, falta el permiso.
-        raise AccessDenied(body.get("error") if body.get("reason") else None)
-    if resp.status_code != 200:
-        return None
-    identity = resp.json()
-    if not identity.get("corporate_id"):
-        return None
-    return identity
 
 
 async def fetch_org(session_token: str) -> dict | None:

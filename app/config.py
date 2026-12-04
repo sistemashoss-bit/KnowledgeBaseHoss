@@ -75,6 +75,8 @@ class Settings(BaseSettings):
     # valor). Con él: canjea los códigos de un solo uso (handoff y widget) y pide
     # token de sitio para sincronizar el catálogo sin guardar tokens de usuario.
     hoss_sso_client_secret: str = ""
+    # Login del staff: /auth/login manda aquí (/sso/authorize de hoss-front).
+    hoss_front_url: str = "https://app.hoss.com.mx"
 
     # OpenRouter (LLM for Q&A)
     openrouter_api_key: str
