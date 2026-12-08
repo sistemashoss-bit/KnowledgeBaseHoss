@@ -71,6 +71,7 @@ ACTION_LABELS: dict[str, str] = {
     "calendar_subscription_remove": "Calendario quitado de la vista",
     # Tickets
     "ticket_category_save": "Categoría de tickets guardada",
+    "ticket_category_delete": "Categoría de tickets eliminada",
     "ticket_escalate": "Ticket escalado",
     "ticket_sla_assign": "Asignación automática por SLA",
     # Organización

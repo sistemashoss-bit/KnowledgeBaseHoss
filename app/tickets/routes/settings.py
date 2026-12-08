@@ -199,6 +199,7 @@ def categories_page(
         "kind_labels": KIND_LABELS, "kinds": TICKET_KINDS,
         "hours_label": business_hours_label(),
         "saved": request.query_params.get("saved") == "1",
+        "deleted": request.query_params.get("deleted") == "1",
         "csrf_token": generate_csrf_token(str(user.id)),
     })
 
@@ -335,3 +336,30 @@ async def save_category(
         details=f"steps={len(steps)} active={category.active}",
     )
     return RedirectResponse(f"/tickets/categorias?department_id={dept.id}&saved=1", status_code=302)
+
+
+@router.post("/categorias/{category_id}/delete")
+async def delete_category(
+    category_id: str,
+    request: Request,
+    db: Session = Depends(get_db),
+    current_user=Depends(get_current_user),
+):
+    user = _require_superadmin(current_user)
+    try:
+        category_uuid = uuid.UUID(category_id)
+    except ValueError:
+        raise HTTPException(404, "La categoría no existe")
+    category = db.get(TicketCategory, category_uuid)
+    if not category:
+        raise HTTPException(404, "La categoría no existe")
+
+    department_id = category.department_id
+    category_name = category.name
+    db.delete(category)
+    db.commit()
+    audit.log_action(
+        "ticket_category_delete", user=user, request=request,
+        resource_type="ticket_category", resource_id=category_uuid, resource_name=category_name,
+    )
+    return RedirectResponse(f"/tickets/categorias?department_id={department_id}&deleted=1", status_code=302)
