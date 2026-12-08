@@ -209,6 +209,10 @@ class TicketCategoryStep(Base):
             name="ck_ticket_category_steps_alert",
         ),
         CheckConstraint(
+            "alert_action = 'notify' OR alert_action = 'assign'",
+            name="ck_ticket_category_steps_alert_action",
+        ),
+        CheckConstraint(
             "(target = 'direct_boss' AND department_id IS NULL AND user_id IS NULL)"
             " OR (target = 'department' AND department_id IS NOT NULL AND user_id IS NULL)"
             " OR (target = 'user' AND user_id IS NOT NULL AND department_id IS NULL)",
@@ -227,6 +231,7 @@ class TicketCategoryStep(Base):
     alert_target = Column(String(20), nullable=True)
     alert_department_id = Column(UUID(as_uuid=True), ForeignKey("departments.id", ondelete="SET NULL"), nullable=True)
     alert_user_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    alert_action = Column(String(10), nullable=False, default="notify", server_default=text("'notify'"))
 
     category = relationship("TicketCategory", back_populates="steps")
     department = relationship("Department", foreign_keys=[department_id])

@@ -179,11 +179,11 @@ def categories_page(
                 "target": st.target, "department_id": str(st.department_id or ""), "user_id": str(st.user_id or ""),
                 "response": _hours(st.sla_response_minutes), "resolution": _hours(st.sla_resolution_minutes),
                 "alert": st.alert_target or "", "alert_department_id": str(st.alert_department_id or ""),
-                "alert_user_id": str(st.alert_user_id or ""),
+                "alert_user_id": str(st.alert_user_id or ""), "alert_action": st.alert_action or "notify",
             })
         step_rows += [{
             "target": "", "department_id": "", "user_id": "", "response": "", "resolution": "",
-            "alert": "", "alert_department_id": "", "alert_user_id": "",
+            "alert": "", "alert_department_id": "", "alert_user_id": "", "alert_action": "notify",
         }] * CATEGORY_BLANK_STEPS
     people = (
         db.query(User).filter(User.is_active == True, User.is_bot == False)  # noqa: E712
@@ -278,7 +278,11 @@ async def save_category(
             raise HTTPException(400, f"Aviso inválido en el paso {n}")
         if alert and not (step["response"] or step["resolution"]):
             raise HTTPException(400, f"El paso {n} avisa si se vence el SLA, pero no tiene SLA")
+        alert_action = get(f"alert_action_{i}") or "notify"
+        if alert_action not in {"notify", "assign"}:
+            raise HTTPException(400, f"Acción de SLA inválida en el paso {n}")
         step["alert"], step["alert_department_id"], step["alert_user_id"] = alert or None, None, None
+        step["alert_action"] = alert_action if alert else "notify"
         if alert == ALERT_DEPARTMENT:
             try:
                 step["alert_department_id"] = uuid.UUID(get(f"alert_department_{i}"))
@@ -294,6 +298,16 @@ async def save_category(
             if not person or not person.is_active:
                 raise HTTPException(400, f"Elige a la persona activa a la que se avisa en el paso {n}")
             step["alert_user_id"] = person.id
+        if step["alert_action"] == "assign" and alert == ALERT_USER:
+            alert_user = db.get(User, step["alert_user_id"])
+            if target == STEP_DEPARTMENT:
+                handler_department_id = step["department_id"]
+            elif target == STEP_USER:
+                handler_department_id = db.get(User, step["user_id"]).department_id
+            else:
+                handler_department_id = dept.id
+            if not handler_department_id or alert_user.department_id != handler_department_id:
+                raise HTTPException(400, f"La persona a la que se asigna debe pertenecer al departamento que atiende el paso {n}")
         steps.append(step)
     if not steps:
         raise HTTPException(400, "La categoría necesita al menos un paso")
@@ -312,7 +326,7 @@ async def save_category(
             department_id=st["department_id"], user_id=st["user_id"],
             sla_response_minutes=st["response"], sla_resolution_minutes=st["resolution"],
             alert_target=st["alert"], alert_department_id=st["alert_department_id"],
-            alert_user_id=st["alert_user_id"],
+            alert_user_id=st["alert_user_id"], alert_action=st["alert_action"],
         ))
     db.commit()
     audit.log_action(

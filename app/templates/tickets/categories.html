@@ -42,7 +42,7 @@
       </div>
       {% if categories %}
       <div class="overflow-x-auto">
-        <table class="w-full text-sm">
+        <table class="w-full min-w-[1100px] text-sm">
           <thead class="bg-gray-50 text-gray-500 text-xs uppercase tracking-wide">
             <tr>
               <th class="text-left font-medium px-4 sm:px-6 py-3">Orden</th>
@@ -64,7 +64,7 @@
                 {% for st in c.steps %}{{ loop.index }}. {{ step_label(st) }}{% if not loop.last %} → {% endif %}{% endfor %}
               </td>
               <td class="px-4 py-3 text-gray-600">
-                {% for st in c.steps if st.alert_target %}{{ st.position }}. {{ alert_label(st) }}{% if not loop.last %}, {% endif %}{% else %}<span class="text-gray-400">—</span>{% endfor %}
+                {% for st in c.steps if st.alert_target %}{{ st.position }}. {% if st.alert_action == 'assign' %}Asignar a{% else %}Avisar a{% endif %} {{ alert_label(st) }}{% if not loop.last %}, {% endif %}{% else %}<span class="text-gray-400">—</span>{% endfor %}
               </td>
               <td class="px-4 py-3">{% if c.active %}<span class="text-green-700">Activa</span>{% else %}<span class="text-gray-400">Inactiva</span>{% endif %}</td>
               <td class="px-4 py-3 text-right">
@@ -123,7 +123,7 @@
 
       <div class="px-4 sm:px-6 pt-2 pb-1">
         <h3 class="text-sm font-semibold text-gray-700">Pasos</h3>
-        <p class="text-xs text-gray-400">En orden. SLA en horas laborales ({{ hours_label }}), contado desde que el ticket llega al paso; vacío = sin meta. Si se vence la respuesta o la resolución se avisa una vez a quien elijas en «Avisar a». Deja el tipo vacío para no usar la fila.</p>
+        <p class="text-xs text-gray-400">En orden. SLA en horas laborales ({{ hours_label }}), contado desde que el ticket llega al paso; vacío = sin meta. Al vencer la respuesta o la resolución puedes avisar al destino o asignarle el ticket. Si el destino es un departamento, se mueve allí y queda sin responsable.</p>
       </div>
       <div class="overflow-x-auto">
         <table class="w-full text-sm">
@@ -134,13 +134,13 @@
               <th class="text-left font-medium px-4 py-3">Departamento o persona</th>
               <th class="text-left font-medium px-4 py-3">Respuesta (h)</th>
               <th class="text-left font-medium px-4 py-3">Resolución (h)</th>
-              <th class="text-left font-medium px-4 py-3">Avisar a</th>
+              <th class="text-left font-medium px-4 py-3">Destino y acción SLA</th>
             </tr>
           </thead>
           <tbody class="divide-y divide-gray-100">
             {% for row in step_rows %}
             {% set i = loop.index0 %}
-            <tr x-data="{ target: '{{ row.target }}', alert: '{{ row.alert }}' }">
+            <tr x-data="{ target: '{{ row.target }}', alert: '{{ row.alert }}', alertAction: '{{ row.alert_action }}' }">
               <td class="px-4 sm:px-6 py-3 text-gray-400">{{ loop.index }}</td>
               <td class="px-4 py-3">
                 <select name="target_{{ i }}" x-model="target" aria-label="Tipo del paso {{ loop.index }}"
@@ -170,22 +170,37 @@
                 <input type="text" inputmode="decimal" name="resolution_{{ i }}" value="{{ row.resolution }}" aria-label="Resolución del paso {{ loop.index }}"
                        class="w-20 px-2 py-1.5 border border-gray-300 rounded-lg text-sm" />
               </td>
-              <td class="px-4 py-3 space-y-1">
-                <select name="alert_{{ i }}" x-model="alert" aria-label="A quién avisar si vence el SLA del paso {{ loop.index }}"
+              <td class="px-4 py-3">
+                <div class="flex flex-col gap-1">
+                  <select name="alert_{{ i }}" x-model="alert" aria-label="Destino si vence el SLA del paso {{ loop.index }}"
                         class="w-full max-w-[12rem] px-2 py-1.5 border border-gray-300 rounded-lg text-sm bg-white">
-                  <option value="">Nadie</option>
-                  {% for a, label in alert_labels.items() %}<option value="{{ a }}" {% if row.alert == a %}selected{% endif %}>{{ label }}</option>{% endfor %}
-                </select>
-                <select name="alert_department_{{ i }}" x-show="alert === 'department'" aria-label="Departamento al que se avisa en el paso {{ loop.index }}"
+                    <option value="">Nadie</option>
+                    {% for a, label in alert_labels.items() %}<option value="{{ a }}" {% if row.alert == a %}selected{% endif %}>{{ label }}</option>{% endfor %}
+                  </select>
+                  <select name="alert_department_{{ i }}" x-show="alert === 'department'" aria-label="Departamento al que se avisa en el paso {{ loop.index }}"
                         class="w-full max-w-[12rem] px-2 py-1.5 border border-gray-300 rounded-lg text-sm bg-white">
-                  <option value="">Elige departamento</option>
-                  {% for d in all_departments %}<option value="{{ d.id }}" {% if row.alert_department_id == d.id | string %}selected{% endif %}>{{ d.name }}</option>{% endfor %}
-                </select>
-                <select name="alert_user_{{ i }}" x-show="alert === 'user'" aria-label="Persona a la que se avisa en el paso {{ loop.index }}"
+                    <option value="">Elige departamento</option>
+                    {% for d in all_departments %}<option value="{{ d.id }}" {% if row.alert_department_id == d.id | string %}selected{% endif %}>{{ d.name }}</option>{% endfor %}
+                  </select>
+                  <select name="alert_user_{{ i }}" x-show="alert === 'user'" aria-label="Persona a la que se avisa en el paso {{ loop.index }}"
                         class="w-full max-w-[12rem] px-2 py-1.5 border border-gray-300 rounded-lg text-sm bg-white">
-                  <option value="">Elige persona</option>
-                  {% for u in people %}<option value="{{ u.id }}" {% if row.alert_user_id == u.id | string %}selected{% endif %}>{{ u.name or u.email }}</option>{% endfor %}
-                </select>
+                    <option value="">Elige persona</option>
+                    {% for u in people %}<option value="{{ u.id }}" {% if row.alert_user_id == u.id | string %}selected{% endif %}>{{ u.name or u.email }}</option>{% endfor %}
+                  </select>
+                  <fieldset x-show="alert !== ''" class="pt-1">
+                    <legend class="text-[11px] text-gray-500 mb-1">Al vencer el SLA</legend>
+                    <div class="inline-flex rounded-lg border border-gray-300 overflow-hidden">
+                      <label class="cursor-pointer">
+                        <input type="radio" name="alert_action_{{ i }}" value="notify" x-model="alertAction" x-bind:disabled="alert === ''" class="peer sr-only" />
+                        <span class="block px-2 py-1 text-xs text-gray-600 peer-checked:bg-blue-600 peer-checked:text-white">Avisar</span>
+                      </label>
+                      <label class="cursor-pointer border-l border-gray-300">
+                        <input type="radio" name="alert_action_{{ i }}" value="assign" x-model="alertAction" x-bind:disabled="alert === ''" class="peer sr-only" />
+                        <span class="block px-2 py-1 text-xs text-gray-600 peer-checked:bg-blue-600 peer-checked:text-white">Asignar</span>
+                      </label>
+                    </div>
+                  </fieldset>
+                </div>
               </td>
             </tr>
             {% endfor %}

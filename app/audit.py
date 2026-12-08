@@ -72,6 +72,7 @@ ACTION_LABELS: dict[str, str] = {
     # Tickets
     "ticket_category_save": "Categoría de tickets guardada",
     "ticket_escalate": "Ticket escalado",
+    "ticket_sla_assign": "Asignación automática por SLA",
     # Organización
     "org_sync": "Sincronización de organización",
     "zone_create": "Creación de zona",
