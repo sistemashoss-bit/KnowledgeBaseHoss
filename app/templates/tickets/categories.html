@@ -41,34 +41,44 @@
            class="px-3 py-1.5 bg-blue-600 text-white text-sm font-medium rounded-lg hover:bg-blue-500 transition-colors">Nueva categoría</a>
       </div>
       {% if categories %}
-      <div class="overflow-x-auto">
-        <table class="w-full min-w-[1100px] text-sm">
-          <thead class="bg-gray-50 text-gray-500 text-xs uppercase tracking-wide">
+      <div class="overflow-hidden">
+        <table class="w-full table-fixed text-xs">
+          <colgroup>
+            <col class="w-[5%]" />
+            <col class="w-[19%]" />
+            <col class="w-[10%]" />
+            <col class="w-[18%]" />
+            <col class="w-[21%]" />
+            <col class="w-[13%]" />
+            <col class="w-[14%]" />
+          </colgroup>
+          <thead class="bg-gray-50 text-gray-500 text-[9px] uppercase tracking-normal">
             <tr>
-              <th class="text-left font-medium px-4 sm:px-6 py-3">Orden</th>
-              <th class="text-left font-medium px-4 py-3">Categoría</th>
-              <th class="text-left font-medium px-4 py-3">Tipo</th>
-              <th class="text-left font-medium px-4 py-3">Pasos</th>
-              <th class="text-left font-medium px-4 py-3">Avisos de SLA</th>
-              <th class="text-left font-medium px-4 py-3">Estado</th>
-              <th class="px-4 py-3"><span class="sr-only">Acciones</span></th>
+              <th class="whitespace-nowrap text-left font-medium px-0.5 py-2">Orden</th>
+              <th class="whitespace-nowrap text-left font-medium px-0.5 py-2">Categoría</th>
+              <th class="whitespace-nowrap text-left font-medium px-0.5 py-2">Tipo</th>
+              <th class="whitespace-nowrap text-left font-medium px-0.5 py-2">Pasos</th>
+              <th class="whitespace-nowrap text-left font-medium px-0.5 py-2">Avisos SLA</th>
+              <th class="whitespace-nowrap text-left font-medium px-0.5 py-2">Estado</th>
+              <th class="px-0.5 py-2"><span class="sr-only">Acciones</span></th>
             </tr>
           </thead>
           <tbody class="divide-y divide-gray-100">
             {% for c in categories %}
             <tr>
-              <td class="px-4 sm:px-6 py-3 text-gray-500">{{ c.sort_order }}</td>
-              <td class="px-4 py-3 font-medium text-gray-800">{{ c.name }}</td>
-              <td class="px-4 py-3 text-gray-600">{{ kind_labels[c.default_kind] }}</td>
-              <td class="px-4 py-3 text-gray-600">
-                {% for st in c.steps %}{{ loop.index }}. {{ step_label(st) }}{% if not loop.last %} → {% endif %}{% endfor %}
+              <td class="align-top whitespace-nowrap px-1 py-2 text-gray-500">{{ c.sort_order }}</td>
+              <td class="align-top px-1 py-2 font-medium text-gray-800"><span class="block whitespace-normal break-words" title="{{ c.name }}">{{ c.name }}</span></td>
+              <td class="align-top px-1 py-2 text-gray-600"><span class="block whitespace-normal break-words" title="{{ kind_labels[c.default_kind] }}">{{ kind_labels[c.default_kind] }}</span></td>
+              <td class="align-top px-1 py-2 text-gray-600">
+                <span class="block whitespace-normal break-words" title="{% for st in c.steps %}{{ loop.index }}. {{ step_label(st) }}{% if not loop.last %} → {% endif %}{% endfor %}">{% for st in c.steps %}{{ loop.index }}. {{ step_label(st) }}{% if not loop.last %} → {% endif %}{% endfor %}</span>
               </td>
-              <td class="px-4 py-3 text-gray-600">
-                {% for st in c.steps if st.alert_target %}{{ st.position }}. {% if st.alert_action == 'assign' %}Asignar a{% else %}Avisar a{% endif %} {{ alert_label(st) }}{% if not loop.last %}, {% endif %}{% else %}<span class="text-gray-400">—</span>{% endfor %}
+              <td class="align-top px-1 py-2 text-gray-600">
+                {% set sla_summary %}{% for st in c.steps if st.alert_target %}{{ st.position }}. {% if st.alert_action == 'assign' %}Asignar a{% else %}Avisar a{% endif %} {{ alert_label(st) }}{% if not loop.last %}, {% endif %}{% else %}—{% endfor %}{% endset %}
+                <span class="block whitespace-normal break-words" title="{{ sla_summary|trim }}">{{ sla_summary|trim }}</span>
               </td>
-              <td class="px-4 py-3">{% if c.active %}<span class="text-green-700">Activa</span>{% else %}<span class="text-gray-400">Inactiva</span>{% endif %}</td>
-              <td class="px-4 py-3 text-right">
-                <a href="/tickets/categorias?department_id={{ dept.id }}&edit={{ c.id }}" class="text-blue-600 hover:text-blue-500 text-sm">Editar</a>
+              <td class="align-top px-1 py-2">{% if c.active %}<span class="text-green-700">Activa</span>{% else %}<span class="text-gray-400">Inactiva</span>{% endif %}</td>
+              <td class="align-top whitespace-nowrap px-1 py-2 text-right">
+                <a href="/tickets/categorias?department_id={{ dept.id }}&edit={{ c.id }}" class="text-blue-600 hover:text-blue-500">Editar</a>
               </td>
             </tr>
             {% endfor %}
@@ -187,19 +197,15 @@
                     <option value="">Elige persona</option>
                     {% for u in people %}<option value="{{ u.id }}" {% if row.alert_user_id == u.id | string %}selected{% endif %}>{{ u.name or u.email }}</option>{% endfor %}
                   </select>
-                  <fieldset x-show="alert !== ''" class="pt-1">
-                    <legend class="text-[11px] text-gray-500 mb-1">Al vencer el SLA</legend>
-                    <div class="inline-flex rounded-lg border border-gray-300 overflow-hidden">
-                      <label class="cursor-pointer">
-                        <input type="radio" name="alert_action_{{ i }}" value="notify" x-model="alertAction" x-bind:disabled="alert === ''" class="peer sr-only" />
-                        <span class="block px-2 py-1 text-xs text-gray-600 peer-checked:bg-blue-600 peer-checked:text-white">Avisar</span>
-                      </label>
-                      <label class="cursor-pointer border-l border-gray-300">
-                        <input type="radio" name="alert_action_{{ i }}" value="assign" x-model="alertAction" x-bind:disabled="alert === ''" class="peer sr-only" />
-                        <span class="block px-2 py-1 text-xs text-gray-600 peer-checked:bg-blue-600 peer-checked:text-white">Asignar</span>
-                      </label>
-                    </div>
-                  </fieldset>
+                  <div x-show="alert !== ''" class="flex items-center pt-1">
+                    <input type="hidden" name="alert_action_{{ i }}" x-bind:value="alertAction" x-bind:disabled="alert === ''" />
+                    <button type="button" x-on:click="alertAction = 'notify'"
+                            x-bind:class="alertAction === 'notify' ? 'bg-blue-600 text-white' : 'text-gray-600'"
+                            class="px-2 py-1 text-xs border border-gray-300 rounded-l-lg">Avisar</button>
+                    <button type="button" x-on:click="alertAction = 'assign'"
+                            x-bind:class="alertAction === 'assign' ? 'bg-blue-600 text-white' : 'text-gray-600'"
+                            class="px-2 py-1 text-xs border border-l-0 border-gray-300 rounded-r-lg">Asignar</button>
+                  </div>
                 </div>
               </td>
             </tr>
