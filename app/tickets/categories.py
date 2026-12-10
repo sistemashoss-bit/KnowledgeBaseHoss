@@ -43,6 +43,7 @@ def active_categories(department_id, db: Session) -> list[TicketCategory]:
 
 ALERT_LABELS = {
     "boss": "Jefe del responsable",
+    "boss_of_boss": "Jefe del supervisor",
     "department": "Departamento",
     "user": "Persona",
 }

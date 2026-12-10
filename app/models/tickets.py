@@ -205,7 +205,7 @@ class TicketCategoryStep(Base):
     __table_args__ = (
         UniqueConstraint("category_id", "position", name="uq_ticket_category_steps_position"),
         CheckConstraint(
-            "alert_target IS NULL OR alert_target = 'boss' OR alert_target = 'department' OR alert_target = 'user'",
+            "alert_target IS NULL OR alert_target = 'boss' OR alert_target = 'boss_of_boss' OR alert_target = 'department' OR alert_target = 'user'",
             name="ck_ticket_category_steps_alert",
         ),
         CheckConstraint(

@@ -64,9 +64,10 @@ STEP_USER = "user"                 # una persona específica
 STEP_TARGETS = [STEP_DIRECT_BOSS, STEP_DEPARTMENT, STEP_USER]
 # A quién avisar si se vence el SLA del paso.
 ALERT_BOSS = "boss"
+ALERT_BOSS_OF_BOSS = "boss_of_boss"
 ALERT_DEPARTMENT = "department"
 ALERT_USER = "user"
-ALERT_TARGETS = [ALERT_BOSS, ALERT_DEPARTMENT, ALERT_USER]
+ALERT_TARGETS = [ALERT_BOSS, ALERT_BOSS_OF_BOSS, ALERT_DEPARTMENT, ALERT_USER]
 SLA_METRICS = ["response", "resolution"]
 
 # ── Task tag colors (paleta fija, mapeada a clases Tailwind en la plantilla) ───
