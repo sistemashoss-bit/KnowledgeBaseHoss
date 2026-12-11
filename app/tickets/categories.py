@@ -18,7 +18,7 @@ from app.models import (
 from app.tickets.hierarchy import pick_direct_boss, pick_boss_of_direct_boss
 
 TARGET_LABELS = {
-    STEP_DIRECT_BOSS: "Jefe directo", STEP_BOSS_OF_BOSS: "Jefe del supervisor",
+    STEP_DIRECT_BOSS: "Jefe directo", STEP_BOSS_OF_BOSS: "Jefe del jefe",
     STEP_DEPARTMENT: "Departamento", STEP_USER: "Persona",
 }
 
