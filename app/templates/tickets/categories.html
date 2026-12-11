@@ -185,7 +185,7 @@
                   <option value="">Elige persona</option>
                   {% for u in people %}<option value="{{ u.id }}" {% if row.user_id == u.id | string %}selected{% endif %}>{{ u.name or u.email }}</option>{% endfor %}
                 </select>
-                <span x-show="target === 'direct_boss'" class="text-xs text-gray-500">Según el nivel del puesto y la sucursal</span>
+                <span x-show="target === 'direct_boss' || target === 'boss_of_boss'" class="text-xs text-gray-500">Según el nivel del puesto y la sucursal</span>
               </td>
               <td class="px-4 py-3">
                 <input type="text" inputmode="decimal" name="response_{{ i }}" value="{{ row.response }}" aria-label="Respuesta del paso {{ loop.index }}"

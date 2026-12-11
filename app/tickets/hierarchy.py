@@ -108,3 +108,23 @@ def pick_direct_boss(user: User, db: Session) -> User | None:
         .all()
     )
     return min(bosses, key=lambda b: (counts.get(b.id, 0), (b.name or b.email or "").lower()))
+
+
+def pick_boss_of_direct_boss(user: User, db: Session) -> User | None:
+    """Elige entre los jefes del jefe directo con menor carga de tickets activos."""
+    first_level = direct_bosses(user, db)
+    candidates = {
+        boss.id: boss
+        for manager in first_level
+        for boss in direct_bosses(manager, db)
+    }
+    bosses = list(candidates.values())
+    if not bosses:
+        return None
+    counts = dict(
+        db.query(Ticket.assigned_to, func.count(Ticket.id))
+        .filter(Ticket.assigned_to.in_([b.id for b in bosses]), Ticket.status.in_(TICKET_ACTIVE_STATUSES))
+        .group_by(Ticket.assigned_to)
+        .all()
+    )
+    return min(bosses, key=lambda b: (counts.get(b.id, 0), (b.name or b.email or "").lower()))

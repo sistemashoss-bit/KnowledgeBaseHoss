@@ -12,12 +12,15 @@ from datetime import datetime
 from sqlalchemy.orm import Session, selectinload
 
 from app.models import (
-    STEP_DEPARTMENT, STEP_DIRECT_BOSS, STEP_USER, TICKET_OPEN, Ticket, TicketCategory, TicketCategoryStep,
+    STEP_BOSS_OF_BOSS, STEP_DEPARTMENT, STEP_DIRECT_BOSS, STEP_USER, TICKET_OPEN, Ticket, TicketCategory, TicketCategoryStep,
     TicketStatusHistory, User,
 )
-from app.tickets.hierarchy import pick_direct_boss
+from app.tickets.hierarchy import pick_direct_boss, pick_boss_of_direct_boss
 
-TARGET_LABELS = {STEP_DIRECT_BOSS: "Jefe directo", STEP_DEPARTMENT: "Departamento", STEP_USER: "Persona"}
+TARGET_LABELS = {
+    STEP_DIRECT_BOSS: "Jefe directo", STEP_BOSS_OF_BOSS: "Jefe del supervisor",
+    STEP_DEPARTMENT: "Departamento", STEP_USER: "Persona",
+}
 
 
 @dataclass
@@ -43,7 +46,6 @@ def active_categories(department_id, db: Session) -> list[TicketCategory]:
 
 ALERT_LABELS = {
     "boss": "Jefe del responsable",
-    "boss_of_boss": "Jefe del supervisor",
     "department": "Departamento",
     "user": "Persona",
 }
@@ -73,6 +75,10 @@ def resolve_step(category: TicketCategory, requester: User, db: Session, after: 
             continue
         if step.target == STEP_DIRECT_BOSS:
             boss = pick_direct_boss(requester, db)
+            if boss and requester.department_id:
+                return ResolvedStep(step, requester.department_id, boss.id)
+        elif step.target == STEP_BOSS_OF_BOSS:
+            boss = pick_boss_of_direct_boss(requester, db)
             if boss and requester.department_id:
                 return ResolvedStep(step, requester.department_id, boss.id)
         elif step.target == STEP_DEPARTMENT and step.department_id:

@@ -64,11 +64,14 @@ def _open_to_department(t: Ticket) -> bool:
 
 def in_direct_boss_step(t: Ticket) -> bool:
     """El ticket va en un paso de jefe directo de su categoría."""
-    from app.models import STEP_DIRECT_BOSS
+    from app.models import STEP_BOSS_OF_BOSS, STEP_DIRECT_BOSS
 
     if not t.category_id or t.step_position is None or not t.category:
         return False
-    return any(s.position == t.step_position and s.target == STEP_DIRECT_BOSS for s in t.category.steps)
+    return any(
+        s.position == t.step_position and s.target in (STEP_DIRECT_BOSS, STEP_BOSS_OF_BOSS)
+        for s in t.category.steps
+    )
 
 
 def attended_department_ids(user: User) -> set:

@@ -29,7 +29,7 @@ from app import audit
 from app.database import SessionLocal
 from app.messaging import realtime
 from app.models import (
-    ALERT_BOSS, ALERT_BOSS_OF_BOSS, ALERT_DEPARTMENT, ALERT_USER, SLA_METRICS, TICKET_ACTIVE_STATUSES, TICKET_IN_PROGRESS, TICKET_OPEN,
+    ALERT_BOSS, ALERT_DEPARTMENT, ALERT_USER, SLA_METRICS, TICKET_ACTIVE_STATUSES, TICKET_IN_PROGRESS, TICKET_OPEN,
     Ticket, TicketCategory, TicketCategoryStep, TicketSlaAlert, User,
 )
 from app.tickets.hierarchy import direct_bosses, pick_direct_boss
@@ -54,13 +54,6 @@ def alert_recipients(t: Ticket, step: TicketCategoryStep, db: Session) -> list:
         assignee = db.get(User, t.assigned_to) if t.assigned_to else None
         if assignee:
             ids = [b.id for b in direct_bosses(assignee, db)]
-        if not ids:
-            ids = department_admin_ids(t.department_id, db)
-    elif step.alert_target == ALERT_BOSS_OF_BOSS:
-        assignee = db.get(User, t.assigned_to) if t.assigned_to else None
-        if assignee:
-            first_level = direct_bosses(assignee, db)
-            ids = [boss.id for manager in first_level for boss in direct_bosses(manager, db)]
         if not ids:
             ids = department_admin_ids(t.department_id, db)
     elif step.alert_target == ALERT_DEPARTMENT and step.alert_department_id:
@@ -115,18 +108,6 @@ def resolve_sla_action(t: Ticket, step: TicketCategoryStep, db: Session) -> tupl
         # admins del departamento; al asignar, se elige uno por carga y nombre.
         admins = department_admin_ids(t.department_id, db)
         person = _least_loaded_user(admins, db)
-        return ([person.id] if person else []), t.department_id, (person.id if person else None)
-
-    if step.alert_target == ALERT_BOSS_OF_BOSS:
-        assignee = db.get(User, t.assigned_to) if t.assigned_to else None
-        candidates = []
-        if assignee:
-            first_level = direct_bosses(assignee, db)
-            candidates = [boss.id for manager in first_level for boss in direct_bosses(manager, db)]
-        person = _least_loaded_user(list(dict.fromkeys(candidates)), db)
-        if not person:
-            # Sin jefe de segundo nivel, conserva el respaldo de admins de departamento.
-            person = _least_loaded_user(department_admin_ids(t.department_id, db), db)
         return ([person.id] if person else []), t.department_id, (person.id if person else None)
 
     return [], None, None
