@@ -39,13 +39,16 @@ class Person:
 
 
 def _person(u: User) -> Person:
+    branches = frozenset(ub.branch_id for ub in u.user_branches)
+    if not branches and u.branch_id:
+        branches = frozenset([u.branch_id])
     return Person(
         id=u.id,
         name=(u.name or u.email or "").lower(),
         level=u.position_level,
         is_admin=u.role == ROLE_ADMIN,
         all_branches=bool(u.all_branches),
-        branch_ids=frozenset(ub.branch_id for ub in u.user_branches),
+        branch_ids=branches,
     )
 
 
@@ -74,6 +77,17 @@ def select_bosses(requester: Person, requester_branches: frozenset, branch_scope
     ]
 
 
+def select_bosses_at_level(
+    requester: Person, requester_branches: frozenset, branch_scoped: bool, others: list[Person], level: int,
+) -> list[Person]:
+    """Candidatos activos de un nivel exacto y, en Comercial, de su misma sucursal."""
+    pool = [p for p in others if p.id != requester.id and p.level == level]
+    if branch_scoped:
+        matching = [p for p in pool if p.branch_ids & requester_branches]
+        pool = matching or [p for p in pool if p.all_branches]
+    return pool
+
+
 def direct_bosses(user: User, db: Session) -> list[User]:
     """Jefes directos de `user` (vacío si no tiene departamento o ya es el de más arriba)."""
     if not user.department_id:
@@ -93,6 +107,34 @@ def direct_bosses(user: User, db: Session) -> list[User]:
         _person(user), requester_branch_ids(user), bool(dept and dept.branch_scoped), [_person(u) for u in members],
     )
     return [by_id[p.id] for p in chosen]
+
+
+def bosses_at_level(user: User, level: int, db: Session) -> list[User]:
+    """Personas de un nivel exacto en el departamento y sucursal de `user`."""
+    if not user.department_id:
+        return []
+    dept = db.get(Department, user.department_id)
+    members = (
+        db.query(User)
+        .options(selectinload(User.user_branches))
+        .filter(
+            User.department_id == user.department_id, User.id != user.id,
+            User.is_active == True, User.is_bot == False,  # noqa: E712
+        )
+        .all()
+    )
+    by_id = {u.id: u for u in members}
+    chosen = select_bosses_at_level(
+        _person(user), requester_branch_ids(user), bool(dept and dept.branch_scoped),
+        [_person(u) for u in members], level,
+    )
+    return [by_id[p.id] for p in chosen]
+
+
+def pick_boss_at_level(user: User, level: int, db: Session) -> User | None:
+    """Si hay varias personas de ese nivel y sucursal, elige por nombre."""
+    candidates = bosses_at_level(user, level, db)
+    return min(candidates, key=lambda u: (u.name or u.email or "").lower()) if candidates else None
 
 
 def pick_direct_boss(user: User, db: Session) -> User | None:
