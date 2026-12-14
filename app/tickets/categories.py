@@ -15,7 +15,7 @@ from app.models import (
     STEP_BOSS_OF_BOSS, STEP_DEPARTMENT, STEP_DIRECT_BOSS, STEP_USER, TICKET_OPEN, Ticket, TicketCategory, TicketCategoryStep,
     TicketStatusHistory, User,
 )
-from app.tickets.hierarchy import pick_boss_at_level, pick_boss_of_direct_boss
+from app.tickets.hierarchy import pick_boss_at_level
 
 TARGET_LABELS = {
     STEP_DIRECT_BOSS: "Jefe directo", STEP_BOSS_OF_BOSS: "Jefe del jefe",
@@ -78,7 +78,7 @@ def resolve_step(category: TicketCategory, requester: User, db: Session, after: 
             if boss and requester.department_id:
                 return ResolvedStep(step, requester.department_id, boss.id)
         elif step.target == STEP_BOSS_OF_BOSS:
-            boss = pick_boss_of_direct_boss(requester, db)
+            boss = pick_boss_at_level(requester, 3, db)
             if boss and requester.department_id:
                 return ResolvedStep(step, requester.department_id, boss.id)
         elif step.target == STEP_DEPARTMENT and step.department_id:

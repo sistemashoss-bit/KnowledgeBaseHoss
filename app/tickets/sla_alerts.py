@@ -30,7 +30,7 @@ from app.database import SessionLocal
 from app.messaging import realtime
 from app.models import (
     ALERT_BOSS, ALERT_DEPARTMENT, ALERT_USER, SLA_METRICS, TICKET_ACTIVE_STATUSES, TICKET_IN_PROGRESS, TICKET_OPEN,
-    STEP_DIRECT_BOSS, Ticket, TicketCategory, TicketCategoryStep, TicketSlaAlert, User,
+    STEP_BOSS_OF_BOSS, STEP_DIRECT_BOSS, Ticket, TicketCategory, TicketCategoryStep, TicketSlaAlert, User,
 )
 from app.tickets.hierarchy import direct_bosses, pick_boss_at_level, pick_direct_boss
 from app.tickets.service import department_admin_ids, sla_status
@@ -51,15 +51,16 @@ def alert_recipients(t: Ticket, step: TicketCategoryStep, db: Session) -> list:
     """Destinatarios de una notificación, no de una asignación."""
     ids = []
     if step.alert_target == ALERT_BOSS:
-        if step.target == STEP_DIRECT_BOSS:
+        if step.target in (STEP_DIRECT_BOSS, STEP_BOSS_OF_BOSS):
             requester = db.get(User, t.requester_id)
-            level_three = pick_boss_at_level(requester, 3, db) if requester else None
-            ids = [level_three.id] if level_three else []
+            target_level = 3 if step.target == STEP_DIRECT_BOSS else 4
+            boss = pick_boss_at_level(requester, target_level, db) if requester else None
+            ids = [boss.id] if boss else []
         else:
             assignee = db.get(User, t.assigned_to) if t.assigned_to else None
             if assignee:
                 ids = [b.id for b in direct_bosses(assignee, db)]
-        if not ids and step.target != STEP_DIRECT_BOSS:
+        if not ids and step.target not in (STEP_DIRECT_BOSS, STEP_BOSS_OF_BOSS):
             ids = department_admin_ids(t.department_id, db)
     elif step.alert_target == ALERT_DEPARTMENT and step.alert_department_id:
         ids = department_admin_ids(step.alert_department_id, db)
@@ -105,16 +106,17 @@ def resolve_sla_action(t: Ticket, step: TicketCategoryStep, db: Session) -> tupl
         return [], None, None
 
     if step.alert_target == ALERT_BOSS:
-        if step.target == STEP_DIRECT_BOSS:
+        if step.target in (STEP_DIRECT_BOSS, STEP_BOSS_OF_BOSS):
             requester = db.get(User, t.requester_id)
-            boss = pick_boss_at_level(requester, 3, db) if requester else None
+            target_level = 3 if step.target == STEP_DIRECT_BOSS else 4
+            boss = pick_boss_at_level(requester, target_level, db) if requester else None
         else:
             assignee = db.get(User, t.assigned_to) if t.assigned_to else None
             boss = pick_direct_boss(assignee, db) if assignee else None
         if boss:
             return [boss.id], t.department_id, boss.id
-        if step.target == STEP_DIRECT_BOSS:
-            # Este flujo requiere nivel 3 en la sucursal del solicitante; no reasigna a otra jerarquía.
+        if step.target in (STEP_DIRECT_BOSS, STEP_BOSS_OF_BOSS):
+            # Estos flujos requieren su nivel exacto en la sucursal del solicitante.
             return [], None, None
         # Sin responsable o sin jefe directo, la regla de aviso ya recurre a los
         # admins del departamento; al asignar, se elige uno por carga y nombre.
