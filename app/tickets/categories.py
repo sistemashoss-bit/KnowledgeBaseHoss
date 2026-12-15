@@ -12,7 +12,8 @@ from datetime import datetime
 from sqlalchemy.orm import Session, selectinload
 
 from app.models import (
-    STEP_BOSS_OF_BOSS, STEP_DEPARTMENT, STEP_DIRECT_BOSS, STEP_USER, TICKET_OPEN, Ticket, TicketCategory, TicketCategoryStep,
+    ALERT_BOSS, STEP_BOSS_OF_BOSS, STEP_DEPARTMENT, STEP_DIRECT_BOSS, STEP_USER, TICKET_OPEN, Ticket,
+    TicketCategory, TicketCategoryStep,
     TicketStatusHistory, User,
 )
 from app.tickets.hierarchy import pick_boss_at_level
@@ -28,6 +29,7 @@ class ResolvedStep:
     step: TicketCategoryStep
     department_id: object
     assigned_to: object | None
+    immediate_sla_assignment: bool = False
 
 
 def active_categories(department_id, db: Session) -> list[TicketCategory]:
@@ -68,19 +70,31 @@ def step_label(step: TicketCategoryStep) -> str:
     return TARGET_LABELS.get(step.target, step.target)
 
 
+def _immediate_sla_level(step: TicketCategoryStep) -> int | None:
+    """0/0 with assign-to-boss bypasses the normal level and routes on entry."""
+    if not (
+        step.sla_response_minutes == 0 and step.sla_resolution_minutes == 0
+        and step.alert_target == ALERT_BOSS and step.alert_action == "assign"
+    ):
+        return None
+    return {STEP_DIRECT_BOSS: 3, STEP_BOSS_OF_BOSS: 4}.get(step.target)
+
+
 def resolve_step(category: TicketCategory, requester: User, db: Session, after: int = 0) -> ResolvedStep | None:
     """El primer paso con posición mayor a `after` que se pueda resolver; None si ya no hay."""
     for step in category.steps:
         if step.position <= after:
             continue
         if step.target == STEP_DIRECT_BOSS:
-            boss = pick_boss_at_level(requester, 2, db)
+            immediate_level = _immediate_sla_level(step)
+            boss = pick_boss_at_level(requester, immediate_level or 2, db)
             if boss and requester.department_id:
-                return ResolvedStep(step, requester.department_id, boss.id)
+                return ResolvedStep(step, requester.department_id, boss.id, immediate_level is not None)
         elif step.target == STEP_BOSS_OF_BOSS:
-            boss = pick_boss_at_level(requester, 3, db)
+            immediate_level = _immediate_sla_level(step)
+            boss = pick_boss_at_level(requester, immediate_level or 3, db)
             if boss and requester.department_id:
-                return ResolvedStep(step, requester.department_id, boss.id)
+                return ResolvedStep(step, requester.department_id, boss.id, immediate_level is not None)
         elif step.target == STEP_DEPARTMENT and step.department_id:
             return ResolvedStep(step, step.department_id, None)
         elif step.target == STEP_USER:
@@ -97,8 +111,8 @@ def apply_step(t: Ticket, category: TicketCategory, resolved: ResolvedStep, when
     t.step_started_at = when or datetime.utcnow()
     t.department_id = resolved.department_id
     t.assigned_to = resolved.assigned_to
-    t.sla_response_minutes = resolved.step.sla_response_minutes
-    t.sla_resolution_minutes = resolved.step.sla_resolution_minutes
+    t.sla_response_minutes = None if resolved.immediate_sla_assignment else resolved.step.sla_response_minutes
+    t.sla_resolution_minutes = None if resolved.immediate_sla_assignment else resolved.step.sla_resolution_minutes
     t.step_responded_at = None
 
 

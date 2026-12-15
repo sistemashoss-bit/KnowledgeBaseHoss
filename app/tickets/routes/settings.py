@@ -12,7 +12,8 @@ from app.auth.utils import generate_csrf_token
 from app.config import settings
 from app.database import get_db
 from app.models import (
-    ALERT_DEPARTMENT, ALERT_TARGETS, ALERT_USER, Department, ROLE_SUPERADMIN, STEP_DEPARTMENT, STEP_TARGETS, STEP_USER,
+    ALERT_BOSS, ALERT_DEPARTMENT, ALERT_TARGETS, ALERT_USER, Department, ROLE_SUPERADMIN, STEP_BOSS_OF_BOSS,
+    STEP_DEPARTMENT, STEP_DIRECT_BOSS, STEP_TARGETS, STEP_USER,
     TASK_PRIORITIES, TICKET_KINDS, TicketCategory, TicketCategoryStep, TicketSlaPolicy, User,
 )
 from app.permissions import managed_department_ids
@@ -79,7 +80,7 @@ def sla_settings(
     })
 
 
-def _parse_hours(raw: str) -> int | None:
+def _parse_hours(raw: str, *, allow_zero: bool = False) -> int | None:
     raw = (raw or "").strip().replace(",", ".")
     if not raw:
         return None
@@ -87,8 +88,8 @@ def _parse_hours(raw: str) -> int | None:
         value = float(raw)
     except ValueError:
         raise HTTPException(400, "Escribe las horas como número (p. ej. 4 o 0.5)")
-    if value <= 0 or value > 2000:
-        raise HTTPException(400, "Las horas deben estar entre 0 y 2000")
+    if value < 0 or (value == 0 and not allow_zero) or value > 2000:
+        raise HTTPException(400, "Las horas deben ser mayores que 0 y hasta 2000")
     return round(value * 60)
 
 
@@ -270,18 +271,29 @@ async def save_category(
             if not person or not person.is_active:
                 raise HTTPException(400, f"Elige una persona activa en el paso {n}")
             step["user_id"] = person.id
-        step["response"] = _parse_hours(get(f"response_{i}"))
-        step["resolution"] = _parse_hours(get(f"resolution_{i}"))
+        step["response"] = _parse_hours(get(f"response_{i}"), allow_zero=True)
+        step["resolution"] = _parse_hours(get(f"resolution_{i}"), allow_zero=True)
         if step["response"] and step["resolution"] and step["response"] > step["resolution"]:
             raise HTTPException(400, f"En el paso {n} la primera respuesta no puede tardar más que la resolución")
         alert = get(f"alert_{i}")
         if alert and alert not in ALERT_TARGETS:
             raise HTTPException(400, f"Aviso inválido en el paso {n}")
-        if alert and not (step["response"] or step["resolution"]):
+        if alert and step["response"] is None and step["resolution"] is None:
             raise HTTPException(400, f"El paso {n} avisa si se vence el SLA, pero no tiene SLA")
         alert_action = get(f"alert_action_{i}") or "notify"
         if alert_action not in {"notify", "assign"}:
             raise HTTPException(400, f"Acción de SLA inválida en el paso {n}")
+        has_zero = step["response"] == 0 or step["resolution"] == 0
+        if has_zero and not (
+            step["response"] == 0 and step["resolution"] == 0
+            and target in {STEP_DIRECT_BOSS, STEP_BOSS_OF_BOSS}
+            and alert == ALERT_BOSS and alert_action == "assign"
+        ):
+            raise HTTPException(
+                400,
+                f"En el paso {n}, usa 0 en respuesta y resolución solo para asignar directamente "
+                "al jefe del responsable",
+            )
         step["alert"], step["alert_department_id"], step["alert_user_id"] = alert or None, None, None
         step["alert_action"] = alert_action if alert else "notify"
         if alert == ALERT_DEPARTMENT:
